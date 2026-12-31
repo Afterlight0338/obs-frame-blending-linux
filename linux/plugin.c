@@ -8,6 +8,7 @@
  *
  * Lock order: OBS's graphics, then `lock`. */
 #include <obs-module.h>
+#include <util/dstr.h>
 #include <util/platform.h>
 #include <util/threading.h>
 
@@ -29,11 +30,14 @@ OBS_DECLARE_MODULE()
 
 #define LOG(level, fmt, ...) blog(level, "[frame-blending] " fmt, ##__VA_ARGS__)
 
-/* Enough for Soft's two frames of 240 Hz at 30 fps, or its four at 200%
- * strength at 60 fps, and those in flight.
- * ponytail: fixed count, past it the blur is cut short; size it by the
- * refresh rate if 30 fps at full strength matters. */
-#define BUFFERS 32
+/* The most pictures held. They're made as they're needed: about 12 for Soft at
+ * 240 Hz and 60 fps, 64 for Soft at 200% strength at 30 fps. */
+#define BUFFERS 80
+#define FIRST_BUFFERS 4
+/* Pictures read in one pass (OBS's GS_MAX_TEXTURES). */
+#define PER_PASS 8
+/* Hidden for this long, the buffers are given back. */
+#define KEEP_HIDDEN_NS 5000000000ull
 #define MAX_OUTPUTS 16
 #define MAX_MODIFIERS 64
 #define MAX_PLANES 4
@@ -52,21 +56,53 @@ static const struct {
 	{GBM_FORMAT_ABGR8888, GS_RGBA},
 };
 
-static const char *effect_text =
+/* Techniques: "Add" adds PER_PASS pictures to the sum, "LastN" makes the frame
+ * of N pictures, and "MoreN" of the sum and N more (or none). Most frames take one pass,
+ * without the sum. What it costs is reading the pictures from the card's
+ * memory: the curves are next to free. */
+static const char *effect_head =
 	"uniform float4x4 ViewProj;\n"
-	"uniform texture2d image;\n"
-	"uniform float weight;\n"
+	"uniform texture2d sum;\n"
+	"uniform float4 wa;\n"
+	"uniform float4 wb;\n"
 	"sampler_state s { Filter = Point; AddressU = Clamp; AddressV = Clamp; };\n"
 	"struct V { float4 pos : POSITION; float2 uv : TEXCOORD0; };\n"
 	"V vs(V v) { V o; o.pos = mul(float4(v.pos.xyz, 1.0), ViewProj); o.uv = v.uv; return o; }\n"
-	"float to_linear(float c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4); }\n"
+	"float to_linear1(float c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4); }\n"
+	"float3 to_linear(float3 c) { return float3(to_linear1(c.r), to_linear1(c.g), to_linear1(c.b)); }\n"
 	"float to_srgb(float c) { return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1.0 / 2.4) - 0.055; }\n"
-	"float4 add(V v) : TARGET { float3 c = image.Sample(s, v.uv).rgb;\n"
-	"  return float4(to_linear(c.r), to_linear(c.g), to_linear(c.b), 1.0) * weight; }\n"
-	"float4 resolve(V v) : TARGET { float4 t = image.Sample(s, v.uv); float3 c = saturate(t.rgb / t.a);\n"
-	"  return float4(to_srgb(c.r), to_srgb(c.g), to_srgb(c.b), 1.0); }\n"
-	"technique Add { pass { vertex_shader = vs(v); pixel_shader = add(v); } }\n"
-	"technique Resolve { pass { vertex_shader = vs(v); pixel_shader = resolve(v); } }\n";
+	"float4 resolve(float3 l) { float3 c = saturate(l); return float4(to_srgb(c.r), to_srgb(c.g), to_srgb(c.b), 1.0); }\n";
+
+static void add_technique(struct dstr *text, const char *kind, int n)
+{
+	const bool more = *kind == 'M', add = *kind == 'A';
+	dstr_catf(text, "float4 ps%s%d(V v) : TARGET { float3 l = %s;\n", kind, n,
+		  more ? "sum.Sample(s, v.uv).rgb" : "float3(0.0, 0.0, 0.0)");
+	for (int i = 0; i < n; i++)
+		dstr_catf(text, "l += to_linear(p%d.Sample(s, v.uv).rgb) * w%c.%c;\n", i, "ab"[i / 4], "xyzw"[i % 4]);
+	dstr_catf(text, "return %s; }\n", add ? "float4(l, 1.0)" : "resolve(l)");
+	dstr_catf(text, "technique %s%d { pass { vertex_shader = vs(v); pixel_shader = ps%s%d(v); } }\n", kind, n, kind, n);
+}
+
+static gs_effect_t *make_effect(void)
+{
+	struct dstr text = {0};
+	dstr_copy(&text, effect_head);
+	for (int i = 0; i < PER_PASS; i++)
+		dstr_catf(&text, "uniform texture2d p%d;\n", i);
+	add_technique(&text, "Add", PER_PASS);
+	for (int n = 1; n <= PER_PASS; n++)
+		add_technique(&text, "Last", n);
+	for (int n = 0; n < PER_PASS; n++)
+		add_technique(&text, "More", n);
+	char *error = NULL;
+	gs_effect_t *effect = gs_effect_create(text.array, "frame-blending.effect", &error);
+	if (!effect)
+		LOG(LOG_ERROR, "shader: %s", error ? error : "unknown error");
+	bfree(error);
+	dstr_free(&text);
+	return effect;
+}
 
 struct output {
 	struct wl_output *wl;
@@ -107,6 +143,7 @@ struct capture {
 	atomic_int strength;
 
 	gs_effect_t *effect;
+	gs_eparam_t *p_sum, *p_picture[PER_PASS], *p_weights[2];
 	gs_texrender_t *sum, *frame;
 	struct modifiers ours[FORMATS]; /* What OBS's renderer takes in. */
 
@@ -116,8 +153,11 @@ struct capture {
 	 * done reading one when it's written again), and pictures by time. */
 	int free[BUFFERS], n_free;
 	int ready[BUFFERS], n_ready;
+	int n_buffers;
 	uint32_t width, height;
 	bool drawn;
+	/* The time of the picture the last frame was all of, if just one. */
+	uint64_t only;
 
 	/* Capture thread only. */
 	struct wayland w;
@@ -127,6 +167,9 @@ struct capture {
 	dev_t device;
 	struct modifiers theirs[FORMATS];
 	bool offered[FORMATS];
+	int format; /* The buffers', and its modifiers. */
+	struct modifiers both;
+	bool full; /* No memory for more buffers. */
 	bool changed, settled, ended, frame_done, frame_failed;
 	uint64_t frame_time;
 
@@ -338,13 +381,16 @@ static void free_buffers(struct capture *c)
 			gbm_bo_destroy(b->bo);
 		memset(b, 0, sizeof(*b));
 	}
-	c->n_free = c->n_ready = 0;
+	c->n_free = c->n_ready = c->n_buffers = 0;
+	c->only = 0;
 	pthread_mutex_unlock(&c->lock);
 	obs_leave_graphics();
 }
 
-static bool make_buffer(struct capture *c, struct buffer *b, int f, const struct modifiers *m)
+static bool make_buffer(struct capture *c, struct buffer *b)
 {
+	const int f = c->format;
+	const struct modifiers *m = &c->both;
 	const uint32_t w = c->want_width, h = c->want_height;
 	b->bo = gbm_bo_create_with_modifiers2(c->gbm, w, h, formats[f].drm, m->list, (unsigned)m->n, GBM_BO_USE_RENDERING);
 	if (!b->bo) {
@@ -381,6 +427,15 @@ static bool make_buffer(struct capture *c, struct buffer *b, int f, const struct
 	if (!b->texture)
 		LOG(LOG_ERROR, "OBS couldn't take in the graphics card's buffer (modifier 0x%llx)", (unsigned long long)mod);
 	return b->wl && b->texture;
+}
+
+/* One more free buffer. With OBS's graphics and the lock. */
+static bool add_buffer(struct capture *c)
+{
+	if (!make_buffer(c, &c->buffers[c->n_buffers]))
+		return false;
+	c->free[c->n_free++] = c->n_buffers++;
+	return true;
 }
 
 static bool open_gbm(struct capture *c)
@@ -421,14 +476,14 @@ static bool make_buffers(struct capture *c)
 		LOG(LOG_ERROR, "the compositor and OBS share no 8-bit buffer format (different graphics cards, or an HDR monitor?)");
 		return false;
 	}
+	c->full = false;
+	c->format = f;
+	c->both = both;
 	bool ok = true;
 	obs_enter_graphics();
 	pthread_mutex_lock(&c->lock);
-	for (int i = 0; ok && i < BUFFERS; i++) {
-		ok = make_buffer(c, &c->buffers[i], f, &both);
-		c->free[i] = i;
-	}
-	c->n_free = ok ? BUFFERS : 0;
+	while (ok && c->n_buffers < FIRST_BUFFERS)
+		ok = add_buffer(c);
 	c->width = c->want_width;
 	c->height = c->want_height;
 	pthread_mutex_unlock(&c->lock);
@@ -440,12 +495,40 @@ static bool make_buffers(struct capture *c)
 	return ok;
 }
 
+/* Whether OBS can still want the oldest picture: not when it stalled and they
+ * piled up. With the lock. */
+static bool oldest_wanted(struct capture *c)
+{
+	const uint64_t period = obs_get_frame_interval_ns();
+	return c->n_ready < 2 || c->buffers[c->ready[1]].time + LATE_NS + window_length(c->shape, c->strength, period) +
+						 2 * period > os_gettime_ns();
+}
+
 static int take_buffer(struct capture *c)
 {
 	pthread_mutex_lock(&c->lock);
+	if (!c->n_free && c->n_buffers < BUFFERS && !c->full && oldest_wanted(c)) {
+		pthread_mutex_unlock(&c->lock);
+		obs_enter_graphics();
+		pthread_mutex_lock(&c->lock);
+		if (!c->n_free && !add_buffer(c)) {
+			/* Out of graphics memory: make do with these. */
+			struct buffer *b = &c->buffers[c->n_buffers];
+			if (b->texture)
+				gs_texture_destroy(b->texture);
+			if (b->wl)
+				wl_buffer_destroy(b->wl);
+			if (b->bo)
+				gbm_bo_destroy(b->bo);
+			memset(b, 0, sizeof(*b));
+			c->full = true;
+		}
+		pthread_mutex_unlock(&c->lock);
+		obs_leave_graphics();
+		pthread_mutex_lock(&c->lock);
+	}
 	int *from = c->free, *n = &c->n_free;
 	if (!c->n_free) {
-		/* OBS stalled, and the pictures piled up: the oldest goes. */
 		from = c->ready;
 		n = &c->n_ready;
 		c->stolen++;
@@ -503,6 +586,7 @@ static void capture_run(struct capture *c)
 	frame_t *frame = NULL;
 	int at = -1;
 	bool usable = false;
+	uint64_t seen = os_gettime_ns();
 	while (!c->stop && !c->ended && wayland_wait(c->w.display, 100)) {
 		if (frame && (c->frame_done || c->frame_failed)) {
 			ext_image_copy_capture_frame_v1_destroy(frame);
@@ -510,6 +594,21 @@ static void capture_run(struct capture *c)
 			put_buffer(c, at, c->frame_done);
 			if (c->frame_failed && !c->changed)
 				os_sleep_ms(5);
+		}
+		/* Copying every picture costs the graphics card: not unless seen. */
+		if (obs_source_showing(c->source)) {
+			seen = os_gettime_ns();
+		} else {
+			if (usable && os_gettime_ns() - seen > KEEP_HIDDEN_NS) {
+				/* On a still screen, one is still waited for. */
+				if (frame)
+					ext_image_copy_capture_frame_v1_destroy(frame);
+				frame = NULL;
+				free_buffers(c);
+				usable = false;
+				c->changed = true;
+			}
+			continue;
 		}
 		if (frame)
 			continue;
@@ -519,8 +618,7 @@ static void capture_run(struct capture *c)
 			if (!usable)
 				break;
 		}
-		/* Copying every picture costs the graphics card: not unless seen. */
-		if (!usable || !obs_source_showing(c->source))
+		if (!usable)
 			continue;
 		at = take_buffer(c);
 		c->frame_done = c->frame_failed = false;
@@ -568,11 +666,22 @@ static void capture_stop(struct capture *c)
 
 /* ---- Blending, on OBS's graphics thread ---- */
 
-static void draw(struct capture *c, gs_texture_t *texture, const char *technique)
+/* `n` pictures from `at` on, by their `weights`, in one pass. */
+static void draw(struct capture *c, const char *kind, const int *at, const float *weights, int n)
 {
-	gs_effect_set_texture(gs_effect_get_param_by_name(c->effect, "image"), texture);
+	char technique[16];
+	struct vec4 w[2] = {0};
+	snprintf(technique, sizeof(technique), "%s%d", kind, n);
+	for (int i = 0; i < n; i++) {
+		gs_effect_set_texture(c->p_picture[i], c->buffers[at[i]].texture);
+		w[i / 4].ptr[i % 4] = weights[i];
+	}
+	if (n > 0)
+		gs_effect_set_vec4(c->p_weights[0], &w[0]);
+	if (n > 4)
+		gs_effect_set_vec4(c->p_weights[1], &w[1]);
 	while (gs_effect_loop(c->effect, technique))
-		gs_draw_sprite(texture, 0, c->width, c->height);
+		gs_draw_sprite(NULL, 0, c->width, c->height);
 }
 
 static bool begin(struct capture *c, gs_texrender_t *to)
@@ -599,35 +708,51 @@ static void blend(struct capture *c)
 	if (!c->n_ready)
 		return;
 
+	int used[BUFFERS], n = 0;
+	float weights[BUFFERS];
+	double total = 0;
+	for (int i = 0; i < c->n_ready; i++) {
+		uint64_t to = i + 1 < c->n_ready ? c->buffers[c->ready[i + 1]].time : UINT64_MAX;
+		double weight = picture_weight(shape, c->buffers[c->ready[i]].time, to, start, length);
+		if (weight < 1e-4)
+			continue;
+		used[n] = c->ready[i];
+		weights[n++] = (float)weight;
+		total += weight;
+	}
+	c->frames++;
+	c->blended += n;
+	/* None yet (just started), or nothing moved: the last frame stays. */
+	const uint64_t only = n == 1 ? c->buffers[used[0]].time : 0;
+	if (!n || (only && only == c->only))
+		return;
+	for (int i = 0; i < n; i++)
+		weights[i] /= (float)total;
+
 	gs_blend_state_push();
 	gs_enable_framebuffer_srgb(false);
-	if (begin(c, c->sum)) {
-		struct vec4 zero;
-		vec4_zero(&zero);
-		gs_clear(GS_CLEAR_COLOR, &zero, 0.0f, 0);
-		gs_enable_blending(true);
-		gs_blend_function(GS_BLEND_ONE, GS_BLEND_ONE);
-		int used = 0;
-		for (int i = 0; i < c->n_ready; i++) {
-			struct buffer *b = &c->buffers[c->ready[i]];
-			uint64_t to = i + 1 < c->n_ready ? c->buffers[c->ready[i + 1]].time : UINT64_MAX;
-			double weight = picture_weight(shape, b->time, to, start, length);
-			if (weight < 1e-4)
-				continue;
-			gs_effect_set_float(gs_effect_get_param_by_name(c->effect, "weight"), (float)weight);
-			draw(c, b->texture, "Add");
-			used++;
+	int done = 0;
+	bool ok = true;
+	if (n > PER_PASS) {
+		ok = begin(c, c->sum);
+		if (ok) {
+			gs_blend_function(GS_BLEND_ONE, GS_BLEND_ONE);
+			/* The first covers what was there, the others add to it. */
+			for (; n - done >= PER_PASS; done += PER_PASS) {
+				gs_enable_blending(done > 0);
+				draw(c, "Add", used + done, weights + done, PER_PASS);
+			}
+			gs_texrender_end(c->sum);
 		}
-		gs_texrender_end(c->sum);
-		c->frames++;
-		c->blended += used;
-		gs_enable_blending(false);
-		/* None yet (just started): the last frame stays. */
-		if (used && begin(c, c->frame)) {
-			draw(c, gs_texrender_get_texture(c->sum), "Resolve");
-			gs_texrender_end(c->frame);
-			c->drawn = true;
-		}
+	}
+	gs_enable_blending(false);
+	if (ok && begin(c, c->frame)) {
+		if (done)
+			gs_effect_set_texture(c->p_sum, gs_texrender_get_texture(c->sum));
+		draw(c, done ? "More" : "Last", used + done, weights + done, n - done);
+		gs_texrender_end(c->frame);
+		c->drawn = true;
+		c->only = only;
 	}
 	gs_blend_state_pop();
 }
@@ -725,11 +850,16 @@ static void *source_create(obs_data_t *settings, obs_source_t *source)
 	c->drm_fd = -1;
 	pthread_mutex_init(&c->lock, NULL);
 	obs_enter_graphics();
-	char *error = NULL;
-	c->effect = gs_effect_create(effect_text, "frame-blending.effect", &error);
-	if (!c->effect)
-		LOG(LOG_ERROR, "shader: %s", error ? error : "unknown error");
-	bfree(error);
+	c->effect = make_effect();
+	if (c->effect) {
+		c->p_sum = gs_effect_get_param_by_name(c->effect, "sum");
+		c->p_weights[0] = gs_effect_get_param_by_name(c->effect, "wa");
+		c->p_weights[1] = gs_effect_get_param_by_name(c->effect, "wb");
+		for (int i = 0; i < PER_PASS; i++) {
+			char name[] = {'p', (char)('0' + i), 0};
+			c->p_picture[i] = gs_effect_get_param_by_name(c->effect, name);
+		}
+	}
 	c->sum = gs_texrender_create(GS_RGBA16F, GS_ZS_NONE);
 	c->frame = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
 	for (int f = 0; f < FORMATS; f++) {

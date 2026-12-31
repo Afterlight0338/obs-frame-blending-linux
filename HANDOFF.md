@@ -12,6 +12,13 @@ State:
 
 Open:
 - Decide whether to keep the Windows files in the fork or remove them.
-- Linux port's limit is 32 buffers (BUFFERS), oldest picture dropped when they run out. Windows has MAX_BLEND 2000 fps, MAX_LOOKS 16.
+- Linux port makes buffers as needed, up to 80 (BUFFERS), frees them after 5 s hidden, oldest picture dropped when they run out. Windows has MAX_BLEND 2000 fps, MAX_LOOKS 16.
 - Not done: single windows, HDR/10-bit, rotated monitors.
 - Licence: GPL-3.0-or-later; keep notices.
+
+## 2026-12-31: Linux optimisation (after 0.2.0, NOT released or pushed)
+- Up to 8 pictures per pass, no blend when nothing moved, buffers on demand. Numbers in linux/README.md. Output within 1/255 of 0.2.0's, still pictures identical.
+- Tried and dropped: a polynomial instead of pow() for sRGB. No faster, the cost is reading the pictures from memory.
+- Not done: damage-only copies. Hyprland 0.57.1 always reports and copies the whole screen.
+- Measured in a hidden headless sway at 1080p 240 Hz with an animated client, gs_timer around the tick.
+- Capture CPU did not change measurably (about 3% of a core).

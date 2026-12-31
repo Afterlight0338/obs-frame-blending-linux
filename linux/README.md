@@ -12,7 +12,22 @@ OBS draws a source once per frame, so a normal capture never sees the pictures t
 
 **Even** covers one frame's time. **Soft** covers two, with a raised cosine that favours the middle. Blur strength stretches either one, up to twice as long.
 
-Frames are blended 8 ms behind OBS's clock (`LATE_NS`), so that late pictures still land in the right frame. There are 32 buffers (`BUFFERS`). If they run out, the oldest picture is dropped, which can happen at a very high refresh rate with a low OBS frame rate, Soft and a high blur strength.
+Frames are blended 8 ms behind OBS's clock (`LATE_NS`), so that late pictures still land in the right frame. Buffers are made as they're needed, up to 80 (`BUFFERS`), and given back once the capture has been hidden for 5 seconds. If they run out, the oldest picture is dropped.
+
+Up to 8 pictures are blended in one pass, straight into the frame. More than that go through a 16-bit float sum, 8 at a time. When nothing on the screen moved, the last frame is kept and nothing is drawn.
+
+Measured on an RTX 3050 6GB Laptop, with a 1080p 240 Hz screen in full motion and OBS at 60 fps, against 0.2.0. Times are the graphics card's, for one frame's blend:
+
+| | 0.2.0 | Now |
+| --- | --- | --- |
+| Even | 0.37 to 0.44 ms | 0.11 to 0.12 ms |
+| Soft | 0.59 to 0.67 ms | 0.16 to 0.17 ms |
+| Soft, 200% | 1.3 to 2.6 ms | 0.3 to 0.4 ms |
+| Nothing moving | 0.14 to 0.15 ms | 0.001 ms |
+| Graphics memory, Even / Soft / Soft 200% | 369 / 369 / 379 MiB | 140 / 163 / 269 MiB |
+| Graphics memory, hidden | 336 MiB | 49 MiB |
+
+The memory is everything OBS's process added. Soft at 200% and 30 fps needs more buffers than 0.2.0 had, so it takes more there: 463 MiB.
 
 It is a source and not a filter like the Windows version, because OBS's own Linux capture doesn't tell a filter which monitor it shows.
 
