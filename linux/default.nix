@@ -4,7 +4,7 @@
 let
   plugin = pkgs.stdenv.mkDerivation {
     pname = "obs-frame-blending-linux";
-    version = "0.1.0";
+    version = "0.2.0";
     src = pkgs.lib.cleanSourceWith {
       src = ./.;
       filter = path: _: !(builtins.elem (baseNameOf path) [ "build" "result" ]);

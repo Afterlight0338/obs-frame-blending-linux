@@ -5,10 +5,10 @@ Repo: ~/obs-frame-blending, branch `linux`, pushed to fork https://github.com/Af
 State:
 - Linux source plugin in `linux/` (Display Capture (Frame Blending), ext-image-copy-capture). Read linux/README.md first.
 - Tested by the user on NixOS, Hyprland 0.57.1, NVIDIA 595, libobs 32.2.2; a live viewer confirmed the blur. `linux/test_weights.c` passes.
-- GitHub page redone 2026-12-31: root README = install and use, linux/README.md = how it works, building, tests. linux/images/comparison.gif is cut from the user's 2026-12-30 22-31-55 recording (normal capture vs Soft). Windows source (`src/`, `installer/`) left as upstream.
+- GitHub page redone 2026-12-31: root README = install and use, linux/README.md = how it works, building, tests. linux/images/strength.png and comparison.gif are cut from the user's 2026-12-31 18-12-52 recording (normal, Soft 100, 150, 200%). Windows source (`src/`, `installer/`) left as upstream.
 - Live OBS install: nixpkgs OBS 32.2.2 with the plugin in ~/my-nix-setup (pkgs/obs-frame-blending, modules/apps.nix). Installed: frame-blending.so is in /run/current-system.
 - Prebuilt: tag `linux-vX.Y.Z` runs .github/workflows/linux.yml (Ubuntu 24.04, OBS 30 headers) and publishes a tarball with linux/install.sh. The CI build was checked headless against libobs 32.2.2 here; never tried on a non-NixOS desktop.
-- 2026-12-31: Blur strength slider (100 to 200%) added, checked headless only. NOT in the linux-v0.1.0 prebuilt; not pushed until the user has tried it.
+- linux-v0.2.0 (2026-12-31): Blur strength slider (100 to 200%), tried by the user in OBS; duplicated captures are independent.
 
 Open:
 - Decide whether to keep the Windows files in the fork or remove them.

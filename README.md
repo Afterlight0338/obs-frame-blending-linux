@@ -9,9 +9,13 @@ This is an unofficial Linux port of HasteClip's [obs-frame-blending](https://git
 >
 > This project is 100% vibecoded and tested on one PC. There is no guarantee it will work on yours.
 
-![Slow-motion osu! gameplay side by side. With normal capture the cursor is a single sharp dot. With Frame Blending it leaves a short blurred trail as it moves.](linux/images/comparison.gif)
+![One frame of osu! gameplay in four panels. With normal capture the cursor is a single dot. With Soft at 100%, 150% and 200% strength it leaves a longer and longer blurred trail.](linux/images/strength.png)
 
-*The same osu! gameplay recorded in OBS at 60 fps from a 240 Hz screen, slowed to quarter speed.*
+*One frame from a 60 fps OBS recording of a 240 Hz screen, with normal capture and three blur strengths recorded side by side.*
+
+The same recording in motion, slowed to quarter speed:
+
+![Slow-motion osu! gameplay in the same four panels, with the blurred trails getting longer as the strength goes up.](linux/images/comparison.gif)
 
 ## Specs
 
