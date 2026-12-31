@@ -133,6 +133,12 @@ Look in the OBS log (**Help → Log Files**) for lines starting with `[frame-ble
 | `share no 8-bit buffer format` | OBS and the compositor are on different graphics cards, or the monitor is in HDR. |
 | `couldn't open the compositor's graphics card` | OBS can't access the card the compositor uses. |
 
+## Problems
+
+If something goes wrong with this Linux port, [open an issue here](https://github.com/Afterlight0338/obs-frame-blending-linux/issues). Please don't report it to HasteClip's repo: they didn't make this port and can't fix it.
+
+Include your distro, compositor, graphics card, OBS version, how you installed the plugin, and the `[frame-blending]` lines from the OBS log.
+
 ## Not supported yet
 
 - Capturing a single window or game
