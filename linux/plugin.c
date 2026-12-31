@@ -791,7 +791,7 @@ static obs_properties_t *source_properties(void *unused)
 static struct obs_source_info source_info = {
 	.id = "frame_blended_display_capture",
 	.type = OBS_SOURCE_TYPE_INPUT,
-	.output_flags = OBS_SOURCE_VIDEO | OBS_SOURCE_CUSTOM_DRAW | OBS_SOURCE_DO_NOT_DUPLICATE | OBS_SOURCE_SRGB,
+	.output_flags = OBS_SOURCE_VIDEO | OBS_SOURCE_CUSTOM_DRAW | OBS_SOURCE_SRGB,
 	.icon_type = OBS_ICON_TYPE_DESKTOP_CAPTURE,
 	.get_name = source_name,
 	.create = source_create,
