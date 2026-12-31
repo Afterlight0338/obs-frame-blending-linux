@@ -1,0 +1,69 @@
+# Builds the Linux plugin and packs it with install.sh. A tag linux-vX.Y.Z also
+# publishes it as a release. Run by hand, it only keeps the file on the run.
+name: Linux
+
+on:
+  push:
+    tags: ["linux-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    # The oldest OBS and glibc the prebuilt plugin works with come from here.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc pkg-config libobs-dev libsimde-dev libwayland-dev libgbm-dev libdrm-dev
+          # Ubuntu's own wayland-protocols is older than ext-image-copy-capture.
+          git clone --depth 1 --branch 1.45 https://gitlab.freedesktop.org/wayland/wayland-protocols.git /tmp/protocols
+
+      - name: Build
+        working-directory: linux
+        run: |
+          for x in staging/ext-image-capture-source/ext-image-capture-source-v1 \
+            staging/ext-image-copy-capture/ext-image-copy-capture-v1 \
+            staging/ext-foreign-toplevel-list/ext-foreign-toplevel-list-v1 \
+            stable/linux-dmabuf/linux-dmabuf-v1; do
+            wayland-scanner client-header /tmp/protocols/$x.xml $(basename $x).h
+            wayland-scanner private-code /tmp/protocols/$x.xml $(basename $x).c
+          done
+          flags="-O2 -Wall -std=gnu17 -I. $(pkg-config --cflags libobs libdrm gbm wayland-client)"
+          gcc $flags test_weights.c -o test_weights -lm && ./test_weights
+          # libobs isn't linked: OBS has it loaded, and its file name differs between versions.
+          gcc $flags -fPIC -shared plugin.c *-v1.c -o frame-blending.so $(pkg-config --libs libdrm gbm wayland-client) -lm
+          strip frame-blending.so
+          sh -n install.sh
+
+      - name: Pack
+        run: |
+          d=obs-frame-blending-linux-x86_64
+          mkdir $d
+          cp linux/frame-blending.so linux/install.sh LICENSE $d/
+          tar czf $d.tar.gz $d
+          # The installer, in a home of its own.
+          export HOME=$(mktemp -d) XDG_CONFIG_HOME=
+          so=$HOME/.config/obs-studio/plugins/frame-blending/bin/64bit/frame-blending.so
+          $d/install.sh && test -f $so
+          $d/install.sh remove && test ! -e $HOME/.config/obs-studio/plugins/frame-blending
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: obs-frame-blending-linux-x86_64
+          path: obs-frame-blending-linux-x86_64.tar.gz
+          if-no-files-found: error
+
+      - name: Publish
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" obs-frame-blending-linux-x86_64.tar.gz -R "$GITHUB_REPOSITORY" \
+            --title "Frame Blending for OBS on Linux ${GITHUB_REF_NAME#linux-v}" \
+            --notes "Prebuilt for x86_64, native OBS 30 or later, glibc 2.38 or later. Extract it and run \`./install.sh\`. No guarantee it works on your system: this project is 100% vibecoded and only tested on one PC. See the README for requirements."
