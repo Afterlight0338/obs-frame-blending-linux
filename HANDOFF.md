@@ -5,11 +5,11 @@ Repo: ~/obs-frame-blending, branch `linux`, pushed to fork https://github.com/Af
 State:
 - Linux source plugin in `linux/` (Display Capture (Frame Blending), ext-image-copy-capture). Read linux/README.md first.
 - Tested by the user on NixOS, Hyprland 0.57.1, NVIDIA 595, libobs 32.2.2; a live viewer confirmed the blur. `linux/test_weights.c` passes.
-- Root README rewritten Linux-first (f7f303f). Windows source (`src/`, `installer/`) left as upstream.
-- Live OBS install: nixpkgs OBS 32.2.2 with the plugin in ~/my-nix-setup (pkgs/obs-frame-blending, modules/apps.nix). Rebuild by the user; not confirmed installed in /run/current-system.
+- GitHub page redone 2026-12-31: root README = install and use, linux/README.md = how it works, building, tests. linux/images/blend.png is an illustration drawn from the real weights, not a capture. Windows source (`src/`, `installer/`) left as upstream.
+- Live OBS install: nixpkgs OBS 32.2.2 with the plugin in ~/my-nix-setup (pkgs/obs-frame-blending, modules/apps.nix). Installed: frame-blending.so is in /run/current-system.
 
 Open:
 - Decide whether to keep the Windows files in the fork or remove them.
-- Blend limits are in the Windows code only (MAX_BLEND 2000 fps, MAX_LOOKS 16 pictures); Linux port's equivalent unchecked.
+- Linux port's limit is 24 buffers (BUFFERS), oldest picture dropped when they run out. Windows has MAX_BLEND 2000 fps, MAX_LOOKS 16.
 - Not done: single windows, HDR/10-bit, rotated monitors.
 - Licence: GPL-3.0-or-later; keep notices.

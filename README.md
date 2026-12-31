@@ -1,33 +1,105 @@
 # Frame Blending for OBS on Linux
 
-An OBS source, **Display Capture (Frame Blending)**, that gives a display [HasteClip](https://github.com/HasteClip/hasteclip)'s frame blending: the monitor is captured several times per OBS frame and the pictures are blended into it, for smooth motion like motion blur. It's a port of HasteClip's Windows [obs-frame-blending](https://github.com/HasteClip/obs-frame-blending). The source code is in [`linux/`](linux/).
+An OBS source that captures your monitor at its full refresh rate and blends those pictures into each OBS frame. A 240 Hz screen streamed at 60 fps then shows motion as blur, where OBS normally keeps one picture in four and drops the rest.
 
-See [linux/README.md](linux/README.md) for how it works, how to build it, and the tests.
+This is an unofficial Linux port of HasteClip's [obs-frame-blending](https://github.com/HasteClip/obs-frame-blending), which is Windows only.
 
-## Quick start
+![The same moving ball in one 60 fps frame from a 240 Hz screen. OBS alone: one sharp ball. Even: four overlapping balls of equal strength. Soft: eight overlapping balls, strongest in the middle.](linux/images/blend.png)
 
-```
-cd linux
+*One 60 fps frame of a ball moving across a 240 Hz screen. This is an illustration drawn with the plugin's blend weights, not a screenshot.*
+
+## Will it work on my PC?
+
+You need:
+
+- **A Wayland compositor with `ext-image-copy-capture`.** X11 won't work. To check, run `wayland-info` (from wayland-utils):
+
+  ```sh
+  wayland-info | grep -E 'ext_image_copy_capture_manager_v1|ext_output_image_capture_source_manager_v1'
+  ```
+
+  Both names should come up.
+- **OBS running on the same graphics card as the compositor.**
+- **A monitor that refreshes faster than your OBS frame rate.** At 60 Hz and 60 fps there is nothing extra to blend.
+
+It has only been tested on one PC: NixOS, Hyprland 0.57.1, NVIDIA 595, OBS 32.2.2, 240 Hz. AMD, Intel, other compositors and other distros are untested.
+
+**Flatpak OBS doesn't work on Hyprland**, because Hyprland hides its capture protocols from sandboxed apps. Use a native OBS.
+
+## Install
+
+There are no prebuilt downloads. The plugin is built from source.
+
+### Try it with Nix
+
+This builds OBS with the plugin included and leaves your installed OBS alone. It does use your normal OBS settings.
+
+```sh
+git clone https://github.com/Afterlight0338/obs-frame-blending-linux
+cd obs-frame-blending-linux/linux
 nix-build && result/bin/obs
 ```
 
-`nix-build -A plugin` builds just the plugin. It needs a Wayland compositor with `ext-image-copy-capture` (tested on Hyprland) and OBS on the same graphics card as the monitor. Flatpak OBS can't capture there, so use the nixpkgs build.
+### NixOS
 
-## Tests
+Clone the repo, then add the plugin to your configuration with the path to your clone:
 
+```nix
+programs.obs-studio = {
+  enable = true;
+  plugins = [
+    (import /path/to/obs-frame-blending-linux/linux { inherit pkgs; }).plugin
+  ];
+};
 ```
-cd linux
-gcc -O2 -std=gnu17 test_weights.c -o test_weights -lm && ./test_weights
-```
 
-## Tested
+With flakes, put the `linux` folder inside your flake and import it from there.
 
-Tested on NixOS, Hyprland 0.57.1, NVIDIA 595, libobs 32.2.2. Other setups are untested.
+### Other distros
 
-## Windows
+There is no tested recipe yet. [linux/README.md](linux/README.md#building-without-nix) lists what the build needs.
 
-The Windows plugin lives upstream at HasteClip/obs-frame-blending, with its installer at [hasteclip.com/obs](https://hasteclip.com/obs). The Windows source in this repo (`src/`, `installer/`) is kept as it was upstream.
+## Use it
+
+1. In OBS, under **Sources**, press **+** and pick **Display Capture (Frame Blending)**.
+2. Choose your monitor and a blend.
+3. Hide or remove your old display capture, so you don't capture the screen twice.
+
+| Setting | What it does |
+| --- | --- |
+| **Display** | The monitor to capture. |
+| **Blend: Even** | Every moment of the frame counts the same. This is the default. |
+| **Blend: Soft (blurrier)** | Reaches into the frames either side and fades out, so one frame flows into the next. |
+| **Show cursor** | Includes the mouse cursor. |
+
+There is no blur strength setting. The number of pictures per frame is your refresh rate divided by your OBS frame rate, and Soft uses twice as many.
+
+**If the sound feels early:** blended video sits slightly behind the screen. At 60 fps that works out to about 16 ms with Even and 25 ms with Soft. Add a Sync Offset to your audio in **Edit → Advanced Audio Properties**.
+
+## If the source stays black
+
+Look in the OBS log (**Help → Log Files**) for lines starting with `[frame-blending]`.
+
+| Log message | Meaning |
+| --- | --- |
+| `the compositor doesn't offer ext-image-copy-capture` | Your compositor doesn't support it, or OBS is sandboxed. |
+| `share no 8-bit buffer format` | OBS and the compositor are on different graphics cards, or the monitor is in HDR. |
+| `couldn't open the compositor's graphics card` | OBS can't access the card the compositor uses. |
+
+## Not supported yet
+
+- Capturing a single window or game
+- HDR and 10-bit monitors
+- Rotated monitors
+
+## About this repo
+
+The Linux plugin is all in [`linux/`](linux/), and [its README](linux/README.md) covers how it works and how to test it. It is new C code, not a build of the Windows plugin.
+
+`src/`, `installer/` and the Cargo files are HasteClip's Windows plugin, unchanged. For Windows, get it from [hasteclip.com/obs](https://hasteclip.com/obs).
 
 ## Licence
 
-GPL-3.0-or-later, as HasteClip. OBS Studio is GPL-2.0-or-later. The HasteClip name and icon aren't part of the licence: see [TRADEMARKS.md](TRADEMARKS.md).
+GPL-3.0-or-later, the same as the original. See [LICENSE](LICENSE).
+
+The original plugin is HasteClip's work. This port isn't made or endorsed by them, and the HasteClip name and icon aren't covered by the licence: see [TRADEMARKS.md](TRADEMARKS.md).

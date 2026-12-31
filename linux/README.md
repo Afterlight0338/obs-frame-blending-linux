@@ -1,20 +1,69 @@
-# Frame blending on Linux
+# How the Linux plugin works
 
-An OBS source, **Display Capture (Frame Blending)**. The compositor copies every picture the monitor shows into DMA-BUFs (`ext-image-copy-capture`), and each OBS frame is their average light, each weighted by how long it was on screen in that frame's time. The amount of blur follows the monitor's refresh rate: about 4 pictures a frame at 240 Hz and 60 fps.
+For installing and using it, see the [main README](../README.md). This page is for building, testing and changing it.
 
-- Tried on Hyprland 0.57.1 with NVIDIA 595 and libobs 32.2.2. It needs a compositor with `ext-image-copy-capture` and OBS on the same graphics card.
-- `nix-build && result/bin/obs` runs OBS with it. `nix-build -A plugin` is just the plugin.
-- `./build.sh install` builds and installs it for the Flatpak OBS. **It can't capture there on Hyprland:** Hyprland hides its capture protocols from sandboxed apps.
-- `try.c` runs the plugin in libobs without OBS's window and saves a frame.
+## The idea
 
-## Tested
+OBS draws a source once per frame, so a normal capture never sees the pictures the monitor showed in between. This plugin collects them itself:
 
-- Tested on my machine: NixOS (unstable 26.11), kernel 7.3.4-cachyos, Hyprland 0.57.1, NVIDIA 595, libobs 32.2.2. A live viewer confirmed the blur in a stream.
-- Not tested on other distros, X11, AMD or Intel.
+1. A capture thread asks the compositor for every new picture through `ext-image-copy-capture`. The compositor copies each one into a DMA-BUF, so pictures stay on the graphics card.
+2. On each OBS frame, every picture is weighted by how long it was on screen during that frame's time. The weights add up to 1 for any refresh rate and any OBS frame rate.
+3. The pictures are added up as linear light in 16-bit float, then converted back to sRGB.
 
-## Tests
+**Even** covers one frame's time. **Soft** covers two, with a raised cosine that favours the middle.
 
-- `gcc -O2 -std=gnu17 test_weights.c -o test_weights -lm && ./test_weights` checks the blend weights. It prints `weights ok`. Needs no GPU or compositor.
-- `nix-build && result/bin/obs` for a live check, or `./build.sh` then `build/try MODULE.so SECONDS OUT.ppm` to save a frame headless. `try.c` needs the compositor and a monitor.
+Frames are blended 8 ms behind OBS's clock (`LATE_NS`), so that late pictures still land in the right frame. There are 24 buffers (`BUFFERS`). If they run out, the oldest picture is dropped, which can happen at a very high refresh rate with a low OBS frame rate and Soft.
 
-Not done: single windows, HDR/10-bit, rotated monitors. Frames run at least 8 ms behind the screen, plus their own time.
+It is a source and not a filter like the Windows version, because OBS's own Linux capture doesn't tell a filter which monitor it shows.
+
+## Files
+
+| File | What it is |
+| --- | --- |
+| `plugin.c` | The plugin: capture, buffers, blending and settings |
+| `weights.h` | How much each picture counts |
+| `test_weights.c` | Test for the weights |
+| `try.c` | Runs the plugin without the OBS window and saves a frame |
+| `default.nix` | Nix build |
+| `build.sh` | Build against Flatpak OBS |
+
+## Building
+
+With Nix, from this folder:
+
+```sh
+nix-build              # OBS with the plugin, in result/bin/obs
+nix-build -A plugin    # just the plugin
+```
+
+### Building without Nix
+
+Untested outside Nix and the Flatpak SDK. You need:
+
+- a C compiler, `pkg-config` and `wayland-scanner`
+- headers for libobs, wayland-client, gbm, libdrm and simde
+- wayland-protocols, recent enough to have `ext-image-copy-capture-v1`
+
+`buildPhase` in [`default.nix`](default.nix) has the exact commands: generate code for four Wayland protocols, then compile it with `plugin.c` into `frame-blending.so`. Put the result in your OBS plugin folder.
+
+### Flatpak
+
+`./build.sh` builds inside the freedesktop SDK, and `./build.sh install` also installs it for Flatpak OBS. On Hyprland it loads but can't capture, because Hyprland hides the capture protocols from sandboxed apps.
+
+## Testing
+
+The weights test needs no graphics card or compositor, and `nix-build` runs it too:
+
+```sh
+gcc -O2 -std=gnu17 test_weights.c -o test_weights -lm && ./test_weights
+```
+
+It prints `weights ok`.
+
+`try.c` needs a real Wayland session. `./build.sh` builds it as `build/try`, set up for the Flatpak's file paths:
+
+```
+build/try MODULE.so SECONDS OUT.ppm [monitor] [even|soft]
+```
+
+While the source is showing, it writes a debug line every 5 seconds with pictures per second, pictures per frame, lateness and drops. Start OBS with `--verbose` to see it.
