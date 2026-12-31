@@ -8,9 +8,10 @@ State:
 - GitHub page redone 2026-12-31: root README = install and use, linux/README.md = how it works, building, tests. linux/images/comparison.gif is cut from the user's 2026-12-30 22-31-55 recording (normal capture vs Soft). Windows source (`src/`, `installer/`) left as upstream.
 - Live OBS install: nixpkgs OBS 32.2.2 with the plugin in ~/my-nix-setup (pkgs/obs-frame-blending, modules/apps.nix). Installed: frame-blending.so is in /run/current-system.
 - Prebuilt: tag `linux-vX.Y.Z` runs .github/workflows/linux.yml (Ubuntu 24.04, OBS 30 headers) and publishes a tarball with linux/install.sh. The CI build was checked headless against libobs 32.2.2 here; never tried on a non-NixOS desktop.
+- 2026-12-31: Blur strength slider (100 to 200%) added, checked headless only. NOT in the linux-v0.1.0 prebuilt; not pushed until the user has tried it.
 
 Open:
 - Decide whether to keep the Windows files in the fork or remove them.
-- Linux port's limit is 24 buffers (BUFFERS), oldest picture dropped when they run out. Windows has MAX_BLEND 2000 fps, MAX_LOOKS 16.
+- Linux port's limit is 32 buffers (BUFFERS), oldest picture dropped when they run out. Windows has MAX_BLEND 2000 fps, MAX_LOOKS 16.
 - Not done: single windows, HDR/10-bit, rotated monitors.
 - Licence: GPL-3.0-or-later; keep notices.

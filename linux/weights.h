@@ -7,10 +7,11 @@
 
 enum { BLEND_EVEN = 0, BLEND_SOFT = 1 };
 
-/* Even looks at the frame's own time; Soft fades into the frame either side. */
-static inline uint64_t window_length(int shape, uint64_t period)
+/* Even looks at the frame's own time; Soft fades into the frame either side.
+ * `strength` stretches that, in percent. */
+static inline uint64_t window_length(int shape, int strength, uint64_t period)
 {
-	return shape == BLEND_SOFT ? period * 2 : period;
+	return (shape == BLEND_SOFT ? period * 2 : period) * strength / 100;
 }
 
 /* Share of the window before `t`, 0 to 1 (Soft: a raised cosine's integral). */

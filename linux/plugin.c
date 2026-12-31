@@ -29,8 +29,11 @@ OBS_DECLARE_MODULE()
 
 #define LOG(level, fmt, ...) blog(level, "[frame-blending] " fmt, ##__VA_ARGS__)
 
-/* Enough for Soft's two frames of 240 Hz at 30 fps, and those in flight. */
-#define BUFFERS 24
+/* Enough for Soft's two frames of 240 Hz at 30 fps, or its four at 200%
+ * strength at 60 fps, and those in flight.
+ * ponytail: fixed count, past it the blur is cut short; size it by the
+ * refresh rate if 30 fps at full strength matters. */
+#define BUFFERS 32
 #define MAX_OUTPUTS 16
 #define MAX_MODIFIERS 64
 #define MAX_PLANES 4
@@ -101,6 +104,7 @@ struct capture {
 	char *monitor;
 	bool cursor;
 	atomic_int shape;
+	atomic_int strength;
 
 	gs_effect_t *effect;
 	gs_texrender_t *sum, *frame;
@@ -584,7 +588,7 @@ static void blend(struct capture *c)
 {
 	const int shape = c->shape;
 	const uint64_t now = obs_get_video_frame_time();
-	const uint64_t length = window_length(shape, obs_get_frame_interval_ns());
+	const uint64_t length = window_length(shape, c->strength, obs_get_frame_interval_ns());
 	const uint64_t start = now - LATE_NS - length;
 
 	/* Pictures gone from the screen before the window opened. */
@@ -686,6 +690,8 @@ static void source_update(void *data, obs_data_t *settings)
 {
 	struct capture *c = data;
 	c->shape = (int)obs_data_get_int(settings, "blend");
+	int strength = (int)obs_data_get_int(settings, "strength");
+	c->strength = strength < 100 ? 100 : strength > 200 ? 200 : strength;
 	const char *monitor = obs_data_get_string(settings, "monitor");
 	bool cursor = obs_data_get_bool(settings, "cursor");
 	if (c->threaded && !strcmp(monitor, c->monitor) && cursor == c->cursor)
@@ -754,6 +760,7 @@ static void source_defaults(obs_data_t *settings)
 {
 	obs_data_set_default_bool(settings, "cursor", true);
 	obs_data_set_default_int(settings, "blend", BLEND_EVEN);
+	obs_data_set_default_int(settings, "strength", 100);
 }
 
 static obs_properties_t *source_properties(void *unused)
@@ -775,6 +782,8 @@ static obs_properties_t *source_properties(void *unused)
 	p = obs_properties_add_list(props, "blend", "Blend", OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
 	obs_property_list_add_int(p, "Even", BLEND_EVEN);
 	obs_property_list_add_int(p, "Soft (blurrier)", BLEND_SOFT);
+	p = obs_properties_add_int_slider(props, "strength", "Blur strength", 100, 200, 10);
+	obs_property_int_set_suffix(p, "%");
 	obs_properties_add_bool(props, "cursor", "Show cursor");
 	return props;
 }

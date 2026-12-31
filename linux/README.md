@@ -10,9 +10,9 @@ OBS draws a source once per frame, so a normal capture never sees the pictures t
 2. On each OBS frame, every picture is weighted by how long it was on screen during that frame's time. The weights add up to 1 for any refresh rate and any OBS frame rate.
 3. The pictures are added up as linear light in 16-bit float, then converted back to sRGB.
 
-**Even** covers one frame's time. **Soft** covers two, with a raised cosine that favours the middle.
+**Even** covers one frame's time. **Soft** covers two, with a raised cosine that favours the middle. Blur strength stretches either one, up to twice as long.
 
-Frames are blended 8 ms behind OBS's clock (`LATE_NS`), so that late pictures still land in the right frame. There are 24 buffers (`BUFFERS`). If they run out, the oldest picture is dropped, which can happen at a very high refresh rate with a low OBS frame rate and Soft.
+Frames are blended 8 ms behind OBS's clock (`LATE_NS`), so that late pictures still land in the right frame. There are 32 buffers (`BUFFERS`). If they run out, the oldest picture is dropped, which can happen at a very high refresh rate with a low OBS frame rate, Soft and a high blur strength.
 
 It is a source and not a filter like the Windows version, because OBS's own Linux capture doesn't tell a filter which monitor it shows.
 
@@ -68,7 +68,7 @@ It prints `weights ok`.
 `try.c` needs a real Wayland session. `./build.sh` builds it as `build/try`, set up for the Flatpak's file paths:
 
 ```
-build/try MODULE.so SECONDS OUT.ppm [monitor] [even|soft]
+build/try MODULE.so SECONDS OUT.ppm [monitor] [even|soft] [strength %]
 ```
 
 While the source is showing, it writes a debug line every 5 seconds with pictures per second, pictures per frame, lateness and drops. Start OBS with `--verbose` to see it.

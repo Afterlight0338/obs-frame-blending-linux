@@ -1,5 +1,5 @@
 /* Runs the plugin in libobs without OBS's window, and saves a frame:
- * try MODULE.so SECONDS OUT.ppm [monitor] [even|soft] */
+ * try MODULE.so SECONDS OUT.ppm [monitor] [even|soft] [strength %] */
 #include <obs.h>
 #include <obs-nix-platform.h>
 #include <util/platform.h>
@@ -51,6 +51,8 @@ int main(int argc, char **argv)
 	if (argc > 4)
 		obs_data_set_string(s, "monitor", argv[4]);
 	obs_data_set_int(s, "blend", argc > 5 && !strcmp(argv[5], "soft"));
+	if (argc > 6)
+		obs_data_set_int(s, "strength", atoi(argv[6]));
 	obs_source_t *source = obs_source_create("frame_blended_display_capture", "t", s, NULL);
 	obs_data_release(s);
 	obs_properties_destroy(obs_source_properties(source));

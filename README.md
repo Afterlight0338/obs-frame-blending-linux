@@ -21,7 +21,7 @@ This is an unofficial Linux port of HasteClip's [obs-frame-blending](https://git
 | **Captures** | Games, windows and displays | Displays only |
 | **Capture rate** | Up to 2000 fps for games, refresh rate for windows and displays | The monitor's refresh rate |
 | **Capture method** | OBS's game hook, Windows' capture | `ext-image-copy-capture` on Wayland |
-| **Blending** | Even or Soft, in linear light, 16-bit float | Same |
+| **Blending** | Even or Soft, in linear light, 16-bit float | Same, plus a blur strength slider |
 | **Graphics API** | Direct3D 11 | OpenGL, with DMA-BUFs kept on the graphics card |
 | **OBS** | 30 or later | Built for 30 or later, tested on 32.2.2 |
 | **Written in** | Rust | C |
@@ -117,11 +117,12 @@ See [linux/README.md](linux/README.md#building-without-nix).
 | **Display** | The monitor to capture. |
 | **Blend: Even** | Every moment of the frame counts the same. This is the default. |
 | **Blend: Soft (blurrier)** | Reaches into the frames either side and fades out, so one frame flows into the next. |
+| **Blur strength** | 100% to 200%. Makes the blur up to twice as long. 100% is the default. |
 | **Show cursor** | Includes the mouse cursor. |
 
-There is no blur strength setting. The number of pictures per frame is your refresh rate divided by your OBS frame rate, and Soft uses twice as many.
+The number of pictures per frame is your refresh rate divided by your OBS frame rate. Soft uses twice as many, and 200% strength doubles it again. With strong blur, fast things can look like separate copies instead of a smooth trail.
 
-**If the sound feels early:** blended video sits slightly behind the screen. At 60 fps that works out to about 16 ms with Even and 25 ms with Soft. Add a Sync Offset to your audio in **Edit → Advanced Audio Properties**.
+**If the sound feels early:** blended video sits slightly behind the screen. At 60 fps that works out to about 16 ms with Even and 25 ms with Soft, or 25 ms and 41 ms at 200% strength. Add a Sync Offset to your audio in **Edit → Advanced Audio Properties**.
 
 ## If the source stays black
 
