@@ -55,7 +55,7 @@ Recording osu! with three captures at once (Soft at 100%, 150% and 200%), 1080p 
 | **Graphics card use, whole PC** (median) | 65% | 55% |
 | **Graphics memory, whole PC** | 2516 MiB | 2248 MiB |
 
-The blending step alone takes 3.5 to 6 times less graphics card time, and next to none when nothing on the screen moves. The details are in [linux/README.md](linux/README.md#how-it-works).
+The blending step alone takes 3.5 to 6 times less graphics card time, and next to none when nothing on the screen moves. The details are in [linux/README.md](linux/README.md#the-idea).
 
 ## Will it work on my PC?
 
