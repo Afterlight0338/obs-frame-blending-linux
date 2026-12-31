@@ -15,7 +15,9 @@ This is an unofficial Linux port of HasteClip's [obs-frame-blending](https://git
 
 The same recording in motion, slowed to quarter speed:
 
-![Slow-motion osu! gameplay in the same four panels, with the blurred trails getting longer as the strength goes up.](linux/images/comparison.gif)
+[![Slow-motion osu! gameplay in the same four panels, with the blurred trails getting longer as the strength goes up.](linux/images/comparison.gif)](linux/images/comparison.mp4)
+
+**[Watch the full gameplay video](linux/images/comparison.mp4)** (23 seconds, normal speed, 60 fps, no sound)
 
 ## Specs
 
