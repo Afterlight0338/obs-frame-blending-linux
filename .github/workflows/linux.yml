@@ -66,4 +66,4 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" obs-frame-blending-linux-x86_64.tar.gz -R "$GITHUB_REPOSITORY" \
             --title "Frame Blending for OBS on Linux ${GITHUB_REF_NAME#linux-v}" \
-            --notes "Prebuilt for x86_64, native OBS 30 or later, glibc 2.38 or later. Extract it and run \`./install.sh\`. No guarantee it works on your system: this project is 100% vibecoded and only tested on one PC. See the README for requirements."
+            --notes "Prebuilt for x86_64, native OBS 30 or later, glibc 2.34 or later. Extract it and run \`./install.sh\`. No guarantee it works on your system: this project is 100% vibecoded and only tested on one PC. See the README for requirements."

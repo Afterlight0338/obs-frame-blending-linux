@@ -7,6 +7,7 @@ State:
 - Tested by the user on NixOS, Hyprland 0.57.1, NVIDIA 595, libobs 32.2.2; a live viewer confirmed the blur. `linux/test_weights.c` passes.
 - GitHub page redone 2026-12-31: root README = install and use, linux/README.md = how it works, building, tests. linux/images/comparison.gif is cut from the user's 2026-12-30 22-31-55 recording (normal capture vs Soft). Windows source (`src/`, `installer/`) left as upstream.
 - Live OBS install: nixpkgs OBS 32.2.2 with the plugin in ~/my-nix-setup (pkgs/obs-frame-blending, modules/apps.nix). Installed: frame-blending.so is in /run/current-system.
+- Prebuilt: tag `linux-vX.Y.Z` runs .github/workflows/linux.yml (Ubuntu 24.04, OBS 30 headers) and publishes a tarball with linux/install.sh. The CI build was checked headless against libobs 32.2.2 here; never tried on a non-NixOS desktop.
 
 Open:
 - Decide whether to keep the Windows files in the fork or remove them.

@@ -6,10 +6,37 @@ This is an unofficial Linux port of HasteClip's [obs-frame-blending](https://git
 
 > [!IMPORTANT]
 > This is a temporary solution for Linux until HasteClip's plugin officially supports it. Once it does, this repo will be archived.
+>
+> This project is 100% vibecoded and tested on one PC. There is no guarantee it will work on yours.
 
 ![Slow-motion osu! gameplay side by side. With normal capture the cursor is a single sharp dot. With Frame Blending it leaves a short blurred trail as it moves.](linux/images/comparison.gif)
 
 *The same osu! gameplay recorded in OBS at 60 fps from a 240 Hz screen, slowed to quarter speed.*
+
+## Specs
+
+| | Windows original | This Linux port |
+| --- | --- | --- |
+| **Type** | Filter you add to a capture | Its own source |
+| **Captures** | Games, windows and displays | Displays only |
+| **Capture rate** | Up to 2000 fps for games, refresh rate for windows and displays | The monitor's refresh rate |
+| **Capture method** | OBS's game hook, Windows' capture | `ext-image-copy-capture` on Wayland |
+| **Blending** | Even or Soft, in linear light, 16-bit float | Same |
+| **Graphics API** | Direct3D 11 | OpenGL, with DMA-BUFs kept on the graphics card |
+| **OBS** | 30 or later | Built for 30 or later, tested on 32.2.2 |
+| **Written in** | Rust | C |
+
+The PC it was tested on:
+
+| | |
+| --- | --- |
+| **GPU** | NVIDIA RTX 3050 6GB Laptop, driver 595.112.07 |
+| **CPU** | AMD Ryzen 5 7535HS |
+| **RAM** | 32 GB |
+| **Monitor** | 1920x1080 at 240 Hz, 8-bit SDR |
+| **System** | NixOS 26.11, kernel 7.3.4-cachyos |
+| **Compositor** | Hyprland 0.57.1 |
+| **OBS** | 32.2.2 from nixpkgs, 60 fps |
 
 ## Will it work on my PC?
 
@@ -25,13 +52,30 @@ You need:
 - **OBS running on the same graphics card as the compositor.**
 - **A monitor that refreshes faster than your OBS frame rate.** At 60 Hz and 60 fps there is nothing extra to blend.
 
-It has only been tested on one PC: NixOS, Hyprland 0.57.1, NVIDIA 595, OBS 32.2.2, 240 Hz. AMD, Intel, other compositors and other distros are untested.
+AMD and Intel graphics, other compositors and other distros are untested.
 
 **Flatpak OBS doesn't work on Hyprland**, because Hyprland hides its capture protocols from sandboxed apps. Use a native OBS.
 
 ## Install
 
-There are no prebuilt downloads. The plugin is built from source.
+### Prebuilt (most distros)
+
+For x86_64 with a native OBS 30 or later and glibc 2.34 or later. Not for NixOS or Flatpak OBS.
+
+1. Download `obs-frame-blending-linux-x86_64.tar.gz` from the [latest release](https://github.com/Afterlight0338/obs-frame-blending-linux/releases/latest).
+2. Extract it and run the installer, without sudo:
+
+   ```sh
+   tar xzf obs-frame-blending-linux-x86_64.tar.gz
+   cd obs-frame-blending-linux-x86_64
+   ./install.sh
+   ```
+
+3. Restart OBS.
+
+It installs one file into `~/.config/obs-studio/plugins/frame-blending`, and warns you if your compositor can't do the capture (when `wayland-info` is installed). To uninstall, run `./install.sh remove`.
+
+The prebuilt file loads and captures on the test PC, but hasn't been tried on another distro yet.
 
 ### Try it with Nix
 
@@ -58,9 +102,9 @@ programs.obs-studio = {
 
 With flakes, put the `linux` folder inside your flake and import it from there.
 
-### Other distros
+### From source
 
-There is no tested recipe yet. [linux/README.md](linux/README.md#building-without-nix) lists what the build needs.
+See [linux/README.md](linux/README.md#building-without-nix).
 
 ## Use it
 

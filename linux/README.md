@@ -26,6 +26,7 @@ It is a source and not a filter like the Windows version, because OBS's own Linu
 | `try.c` | Runs the plugin without the OBS window and saves a frame |
 | `default.nix` | Nix build |
 | `build.sh` | Build against Flatpak OBS |
+| `install.sh` | Installer that ships with the prebuilt plugin |
 
 ## Building
 
@@ -38,13 +39,17 @@ nix-build -A plugin    # just the plugin
 
 ### Building without Nix
 
-Untested outside Nix and the Flatpak SDK. You need:
+The prebuilt plugin is built on Ubuntu 24.04 by [`linux.yml`](../.github/workflows/linux.yml), which has the exact commands. You need:
 
 - a C compiler, `pkg-config` and `wayland-scanner`
 - headers for libobs, wayland-client, gbm, libdrm and simde
 - wayland-protocols, recent enough to have `ext-image-copy-capture-v1`
 
-`buildPhase` in [`default.nix`](default.nix) has the exact commands: generate code for four Wayland protocols, then compile it with `plugin.c` into `frame-blending.so`. Put the result in your OBS plugin folder.
+`buildPhase` in [`default.nix`](default.nix) does the same: generate code for four Wayland protocols, then compile it with `plugin.c` into `frame-blending.so`. Run `./install.sh` next to the result to install it.
+
+### Releasing
+
+Push a tag `linux-vX.Y.Z`. The workflow builds the plugin, runs the weights test, tries the installer and publishes the release. Tags `vX.Y.Z` belong to the Windows workflow.
 
 ### Flatpak
 
