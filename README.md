@@ -4,9 +4,12 @@ An OBS source that captures your monitor at its full refresh rate and blends tho
 
 This is an unofficial Linux port of HasteClip's [obs-frame-blending](https://github.com/HasteClip/obs-frame-blending), which is Windows only.
 
-![The same moving ball in one 60 fps frame from a 240 Hz screen. OBS alone: one sharp ball. Even: four overlapping balls of equal strength. Soft: eight overlapping balls, strongest in the middle.](linux/images/blend.png)
+> [!IMPORTANT]
+> This is a temporary solution for Linux until HasteClip's plugin officially supports it. Once it does, this repo will be archived.
 
-*One 60 fps frame of a ball moving across a 240 Hz screen. This is an illustration drawn with the plugin's blend weights, not a screenshot.*
+![Slow-motion osu! gameplay side by side. With normal capture the cursor is a single sharp dot. With Frame Blending it leaves a short blurred trail as it moves.](linux/images/comparison.gif)
+
+*The same osu! gameplay recorded in OBS at 60 fps from a 240 Hz screen, slowed to quarter speed.*
 
 ## Will it work on my PC?
 
