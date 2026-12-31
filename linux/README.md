@@ -18,7 +18,7 @@ Up to 8 pictures are blended in one pass, straight into the frame. More than tha
 
 Measured on an RTX 3050 6GB Laptop, with a 1080p 240 Hz screen in full motion and OBS at 60 fps, against 0.2.0. Times are the graphics card's, for one frame's blend:
 
-| | 0.2.0 | Now |
+| | 0.2.0 | 0.3.0 |
 | --- | --- | --- |
 | Even | 0.37 to 0.44 ms | 0.11 to 0.12 ms |
 | Soft | 0.59 to 0.67 ms | 0.16 to 0.17 ms |
@@ -27,7 +27,7 @@ Measured on an RTX 3050 6GB Laptop, with a 1080p 240 Hz screen in full motion an
 | Graphics memory, Even / Soft / Soft 200% | 369 / 369 / 379 MiB | 140 / 163 / 269 MiB |
 | Graphics memory, hidden | 336 MiB | 49 MiB |
 
-The memory is everything OBS's process added. Soft at 200% and 30 fps needs more buffers than 0.2.0 had, so it takes more there: 463 MiB.
+The memory is how much the card's total use grew with one capture. Soft at 200% and 30 fps needs more buffers than 0.2.0 had, so it takes more there: 463 MiB.
 
 It is a source and not a filter like the Windows version, because OBS's own Linux capture doesn't tell a filter which monitor it shows.
 

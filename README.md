@@ -44,6 +44,19 @@ The PC it was tested on:
 | **Compositor** | Hyprland 0.57.1 |
 | **OBS** | 32.2.2 from nixpkgs, 60 fps |
 
+## Performance
+
+0.3.0 is much lighter on the graphics card than 0.2.0. The blurred picture stays within 1/255 of what it was.
+
+Recording osu! with three captures at once (Soft at 100%, 150% and 200%), 1080p 60 fps, one run of each on the PC above:
+
+| | 0.2.0 | 0.3.0 |
+| --- | --- | --- |
+| **Graphics card use, whole PC** (median) | 65% | 55% |
+| **Graphics memory, whole PC** | 2516 MiB | 2248 MiB |
+
+The blending step alone takes 3.5 to 6 times less graphics card time, and next to none when nothing on the screen moves. The details are in [linux/README.md](linux/README.md#how-it-works).
+
 ## Will it work on my PC?
 
 You need:

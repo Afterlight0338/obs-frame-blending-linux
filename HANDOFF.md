@@ -16,7 +16,8 @@ Open:
 - Not done: single windows, HDR/10-bit, rotated monitors.
 - Licence: GPL-3.0-or-later; keep notices.
 
-## 2026-12-31: Linux optimisation (after 0.2.0, NOT released or pushed)
+## 2026-12-31: Linux optimisation (released as linux-v0.3.0)
+- Real OBS A/B by the user, 3 Soft captures, NVENC: GPU median 65% to 55%, whole-PC VRAM 2516 to 2248 MiB, osu! 237 fps both, 0 and 1 lagged frames.
 - Up to 8 pictures per pass, no blend when nothing moved, buffers on demand. Numbers in linux/README.md. Output within 1/255 of 0.2.0's, still pictures identical.
 - Tried and dropped: a polynomial instead of pow() for sRGB. No faster, the cost is reading the pictures from memory.
 - Not done: damage-only copies. Hyprland 0.57.1 always reports and copies the whole screen.
